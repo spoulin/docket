@@ -676,6 +676,7 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
     const elements = $.ui.resolve(e)
+    await $.store.set('backdropRender', { id: e.props.id, surface: e.surface, hasSvg: 'Svg' in elements })
     if (e.props.id !== BACKDROP_ID || !('Svg' in elements)) {
       return next(e)
     }
@@ -1609,9 +1610,11 @@ async function openDashboard($: EngineInterface): Promise<void> {
   }
   // An engine older than backdrops has no theme: the dashboard goes without.
   try {
-    await $.theme.set({ backdrop: { id: BACKDROP_ID, glass: { blur: 16, opacity: 0.55 } } })
-  } catch {
-    // No backdrop then.
+    const result = await $.theme.set({ backdrop: { id: BACKDROP_ID, glass: { blur: 16, opacity: 0.55 } } })
+    // Kept while trying the backdrop: what the app answered.
+    await $.store.set('backdropResult', result)
+  } catch (error) {
+    await $.store.set('backdropResult', { error: String(error) })
   }
   const isOpen = (await $.ui.panes()).some(pane => pane.id === PANE)
   if (!isOpen) {
