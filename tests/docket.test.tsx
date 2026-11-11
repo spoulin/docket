@@ -12,7 +12,7 @@ const PANE = {
   component: 'Pane',
   requestId: 'docket',
   props: {
-    title: '🏷️ Docket 0.12.9',
+    title: '🏷️ Docket 0.13.0',
     isFocused: false,
     bodyColumns: 60,
     placement: 'dock',

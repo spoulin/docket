@@ -16,7 +16,7 @@ import type {
 const PANE = 'docket'
 // The mod's version, shown in the board's title. A mod can read neither its manifest nor
 // its own version: keep it the same as .claude-plugin/plugin.json on each release.
-const VERSION = '0.12.9'
+const VERSION = '0.13.0'
 const KEY_PREFIX = 'session:'
 const HOST_KEY_PREFIX = 'host:'
 const REFRESH_MS = 30_000
@@ -25,6 +25,13 @@ const SETTLE_MS = 3_000
 // A board drawn after this long without a refresh reads the data again: coming back
 // to a conversation redraws its board, and no event says the person came back.
 const STALE_MS = 5_000
+// A dashboard's backdrop: a gradient behind the whole window, under the app's frosted panels.
+const BACKDROP_ID = 'docket-dashboard'
+const BACKDROP_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 160 100" preserveAspectRatio="none">' +
+  '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+  '<stop offset="0" stop-color="#1e1b4b"/><stop offset="0.55" stop-color="#7c2d92"/><stop offset="1" stop-color="#f97316"/>' +
+  '</linearGradient></defs><rect width="160" height="100" fill="url(#g)"/></svg>'
 // From this many columns across, the board lays its groups side by side, one column each.
 const BOARD_COLUMNS_MIN = 120
 // A one-pixel gray rule, stretched to the row's width; a mid gray reads on light and dark.
@@ -507,7 +514,14 @@ export const register: Register = (on, options) => {
       await saveEntry($, isOn ? { ...plain, status: null, isDashboard: true } : plain)
       await refreshAll($)
       if (isOn) {
-        await $.ui.open({ id: PANE, title: t.paneTitle })
+        await openDashboard($)
+      } else {
+        // Asked by the person: the dashboard's backdrop goes with it.
+        try {
+          await $.theme.clear()
+        } catch {
+          // An engine with no theme had none to clear.
+        }
       }
 
       return { text: isOn ? t.dashboardOn : t.dashboardOff }
@@ -656,6 +670,20 @@ export const register: Register = (on, options) => {
             }}
           />
         </Box>
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
+    const elements = $.ui.resolve(e)
+    if (e.props.id !== BACKDROP_ID || !('Svg' in elements)) {
+      return next(e)
+    }
+    const { Box, Svg } = elements
+
+    return (
+      <Box width="100%" height="100%">
+        <Svg source={BACKDROP_SVG} alt="" />
       </Box>
     )
   })
@@ -1578,6 +1606,12 @@ async function alertChanges($: EngineInterface): Promise<void> {
 async function openDashboard($: EngineInterface): Promise<void> {
   if ((await read($, current))?.isDashboard !== true) {
     return
+  }
+  // An engine older than backdrops has no theme: the dashboard goes without.
+  try {
+    await $.theme.set({ backdrop: { id: BACKDROP_ID, glass: { blur: 16, opacity: 0.55 } } })
+  } catch {
+    // No backdrop then.
   }
   const isOpen = (await $.ui.panes()).some(pane => pane.id === PANE)
   if (!isOpen) {
