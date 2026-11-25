@@ -12,7 +12,7 @@ const PANE = {
   component: 'Pane',
   requestId: 'docket',
   props: {
-    title: '🏷️ Docket 0.12.22',
+    title: '🏷️ Docket 0.12.23',
     isFocused: false,
     bodyColumns: 60,
     placement: 'dock',
@@ -1411,7 +1411,7 @@ const SYNC = {
 const MACHINES = '/Users/me/Cloud/docket/machines'
 
 test('a computer writes its conversations to the sync folder', SYNC, async ($, on) => {
-  mockEngine(on, {}, {
+  mockEngine(on, { machine: { id: 'this-machine' } }, {
     'local_here.json': desktopRecord('here', 'Ici', false, { bridgeSessionIds: ['nope', 'session_0123456789abcdef'] }),
   })
 
@@ -1444,7 +1444,7 @@ test('a computer writes its conversations to the sync folder', SYNC, async ($, o
 
 test('a refresh writes the sync file at most every 30 seconds, a change of status at once', SYNC, async ($, on) => {
   const files = { 'local_here.json': desktopRecord('here', 'Ici', false, { lastActivityAt: 3_012_345 }) }
-  mockEngine(on, {}, files)
+  mockEngine(on, { machine: { id: 'this-machine' } }, files)
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.prompt.submit({ text: 'Préparer la démo' })
@@ -1469,6 +1469,22 @@ test('a refresh writes the sync file at most every 30 seconds, a change of statu
   // The next one, past the gap, writes it.
   await clock.advance(30_000)
   expect(shared().sessions[0].title).toBe('Renommée')
+})
+
+test('conversations opening together on a new computer share one file', SYNC, async ($, on) => {
+  const store = mockEngine(on, {}, { 'local_here.json': desktopRecord('here', 'Ici') })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.prompt.submit({ text: 'Préparer la démo' })
+  const files = () => [...disk.keys()].filter(path => path.startsWith(`${MACHINES}/`))
+  // An id was drawn, and nothing is shared under it yet.
+  expect(store.get('machine')).toBeTruthy()
+  expect(files()).toEqual([])
+  // Another conversation drew its own at the same moment, and stored it last.
+  store.set('machine', { id: 'other-conversation' })
+  await clock.advance(40_000)
+  expect(files()).toEqual([`${MACHINES}/other-conversation.json`])
+  expect(store.get('machine')).toEqual({ id: 'other-conversation' })
 })
 
 test('the board shows the conversations another computer shared', SYNC, async ($, on) => {
@@ -1660,7 +1676,7 @@ test('/docket snooze all clears the board, and /docket wake all brings it back',
 })
 
 test('the computers share their snoozes, and the last word on one wins', SYNC, async ($, on) => {
-  const store = mockEngine(on, { filters: { status: 'tous', flags: {} } })
+  const store = mockEngine(on, { machine: { id: 'this-machine' }, filters: { status: 'tous', flags: {} } })
   disk.set(
     `${MACHINES}/far-machine.json`,
     JSON.stringify({

@@ -16,7 +16,7 @@ import type {
 const PANE = 'docket'
 // The mod's version, shown in the board's title. A mod can read neither its manifest nor
 // its own version: keep it the same as .claude-plugin/plugin.json on each release.
-const VERSION = '0.12.22'
+const VERSION = '0.12.23'
 const KEY_PREFIX = 'session:'
 const HOST_KEY_PREFIX = 'host:'
 const REFRESH_MS = 30_000
@@ -1750,6 +1750,10 @@ async function refreshAll($: EngineInterface): Promise<void> {
 // nothing to merge. A conversation's status is set where the conversation runs.
 const MACHINE_KEY = 'machine'
 let machineId: string | undefined
+// Conversations opening together on a new computer each draw an id, and the last one
+// stored wins: nothing is shared under an id just drawn, so no file is left behind.
+let machineIdDrawnAt = Number.NEGATIVE_INFINITY
+const MACHINE_SETTLE_MS = 5_000
 let machineName: string | undefined
 // The text this conversation last wrote, so an unchanged file is not written again,
 // but for a heartbeat now and then, which tells the other computers this one is there.
@@ -1793,21 +1797,22 @@ async function findSyncFolder($: EngineInterface): Promise<string | undefined> {
   return folder
 }
 
-// This computer's id: drawn once, then kept in the store.
+// This computer's id: drawn once, then kept in the store. The store is asked each time,
+// since another conversation may have drawn its own at the same moment.
 async function findMachineId($: EngineInterface): Promise<string> {
-  if (machineId !== undefined) {
-    return machineId
-  }
   const stored = await $.store.get(MACHINE_KEY)
   const kept = typeof stored === 'object' && stored !== null ? (stored as { id?: unknown }).id : undefined
   if (typeof kept === 'string' && /^[a-z0-9-]{8,64}$/i.test(kept)) {
     machineId = kept
-  } else {
-    machineId = crypto.randomUUID()
-    await $.store.set(MACHINE_KEY, { id: machineId })
-  }
 
-  return machineId
+    return kept
+  }
+  const drawn = machineId ?? crypto.randomUUID()
+  machineId = drawn
+  machineIdDrawnAt = await $.clock.now()
+  await $.store.set(MACHINE_KEY, { id: drawn })
+
+  return drawn
 }
 
 // The name the other computers show: the option, else the computer's own name.
@@ -1858,6 +1863,10 @@ async function publishOwn($: EngineInterface, isUrgent = false): Promise<void> {
     Object.entries(await read($, gitStates)).filter(([key]) => keys.has(key)),
   )
   const id = await findMachineId($)
+  // The next refresh shares it, under the id every conversation then reads.
+  if ((await $.clock.now()) - machineIdDrawnAt < MACHINE_SETTLE_MS) {
+    return
+  }
   const round = (time: number) => Math.floor(time / PUBLISH_ROUND_MS) * PUBLISH_ROUND_MS
   const machine: RemoteMachine = {
     machineId: id,
