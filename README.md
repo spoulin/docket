@@ -89,7 +89,7 @@ To update the mod later: `claude plugin marketplace update docket`, then `claude
 - `/docket dashboard [yes|no]` makes the conversation a dashboard, or a plain one again. With no value, it toggles.
 - `/docket note <text>` writes the conversation's note, shown in the band and on the board. `/docket note` alone clears it.
 - `/docket snooze all [5m|10m|15m|30m|1h|1d]` snoozes every conversation on the board, for a day by default, on every computer: to clear it for a while, a demo say. `/docket wake all` brings them back.
-- `/docket tidy` (or `/docket ménage`) opens the tidy-up: every conversation of this computer not archived yet, oldest first, with its status, its folder and its age. Its 🗄 button asks the desktop app to archive one; the app asks you first, unless you run in auto or bypass mode, and keeps one that is working, pinned or open on screen, which the tidy-up then says. The conversation you are in has no button.
+- `/docket tidy` (or `/docket ménage`), or 🧹 in the band, opens the tidy-up: every conversation of this computer not archived yet, oldest first, with its status, its folder and its age. Its 🗄 button asks the desktop app to archive one; the app asks you first, unless you run in auto or bypass mode, and keeps one that is working, pinned or open on screen, which the tidy-up then says. The conversation you are in has no button.
 - The band above the prompt does the same, with buttons, a dropdown or one cycling button (see `statusControl`).
 
 A conversation gets the first status when you send its first message, a slash command such as a skill included.

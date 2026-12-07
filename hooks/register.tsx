@@ -20,7 +20,7 @@ const TIDY_PANE = 'docket-tidy'
 const SESSIONS_SERVER = 'ccd_session_mgmt'
 // The mod's version, shown in the board's title. A mod can read neither its manifest nor
 // its own version: keep it the same as .claude-plugin/plugin.json on each release.
-const VERSION = '0.12.25'
+const VERSION = '0.12.26'
 const KEY_PREFIX = 'session:'
 const HOST_KEY_PREFIX = 'host:'
 const REFRESH_MS = 30_000
@@ -52,7 +52,7 @@ const TEXTS = {
     commandDescription: (statusIds: string, flagIds: string) =>
       `Status: ${statusIds}; ${flagIds} [yes|no]; note <text>; snooze all [1h|1d]; wake all; alone, opens the board`,
     boardOpened: 'Status board opened.',
-    tidyTitle: '🗄 Docket tidy-up',
+    tidyTitle: '🧹 Docket tidy-up',
     tidyOpened: 'Tidy-up opened.',
     tidyIntro: (count: number) =>
       `${count} ${count === 1 ? 'conversation' : 'conversations'} not archived, oldest first.`,
@@ -159,7 +159,7 @@ const TEXTS = {
     commandDescription: (statusIds: string, flagIds: string) =>
       `Statut : ${statusIds}; ${flagIds} [oui|non]; note <texte>; snooze all [1h|1d]; wake all; seul, ouvre le tableau`,
     boardOpened: 'Tableau des statuts ouvert.',
-    tidyTitle: '🗄 Docket ménage',
+    tidyTitle: '🧹 Docket ménage',
     tidyOpened: 'Ménage ouvert.',
     tidyIntro: (count: number) =>
       count === 1
@@ -722,6 +722,15 @@ export const register: Register = (on, options) => {
               }}
             />
           )}
+          <Button
+            key="tidy"
+            label="🧹"
+            dimColor
+            onPress={async () => {
+              await refreshAll($)
+              await $.ui.open({ id: TIDY_PANE, title: t.tidyTitle })
+            }}
+          />
           <Button
             key="board"
             label="🏷️"

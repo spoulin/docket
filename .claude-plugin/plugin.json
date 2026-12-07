@@ -1,6 +1,6 @@
 {
   "name": "docket",
-  "version": "0.12.25",
+  "version": "0.12.26",
   "description": "A status and remote and personal flags for each conversation, with a board of all of them",
   "author": {
     "name": "spoulin",

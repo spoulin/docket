@@ -12,7 +12,7 @@ const PANE = {
   component: 'Pane',
   requestId: 'docket',
   props: {
-    title: '🏷️ Docket 0.12.25',
+    title: '🏷️ Docket 0.12.26',
     isFocused: false,
     bodyColumns: 60,
     placement: 'dock',
@@ -88,6 +88,9 @@ function desktopRecord(
   })
 }
 
+// The panes opened since the engine was mocked, by id.
+const opened: string[] = []
+
 function mockEngine(
   on: On,
   entries: Record<string, unknown> = {},
@@ -159,7 +162,12 @@ function mockEngine(
     value: [{ id: 'docket', title: '🏷️ Docket', isShown: true, isFocused: false, isPlaced: true }],
   }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  opened.length = 0
+  on('ui.open', (_, e) => {
+    opened.push(e.id)
+
+    return { value: { isPlaced: true } }
+  })
   on('session.id', () => ({ value: 'here' }))
   on('env.get', (_, e) => ({ value: env[e.name] }))
   on('session.cwd', () => ({ value: '/Users/me/src/my-app' }))
@@ -390,7 +398,10 @@ test('the tidy-up says why the app kept a conversation', FR, async ($, on) => {
   })
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.command.run({ command: 'docket', args: 'tidy' })
+  // The band's 🧹 opens it, as /docket tidy does.
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'tidy' })
+  expect(opened).toContain('docket-tidy')
   const ui = await $.ui.mount({ ...PANE, requestId: 'docket-tidy', surface: 'desktop' })
   await ui.press({ key: 'archive-busy' })
   expect(toasts).toContain('Pas archivée : Occupée. The session is still working.')
