@@ -12,7 +12,7 @@ const PANE = {
   component: 'Pane',
   requestId: 'docket',
   props: {
-    title: '🏷️ Docket 0.12.24',
+    title: '🏷️ Docket 0.12.25',
     isFocused: false,
     bodyColumns: 60,
     placement: 'dock',
@@ -341,10 +341,9 @@ test('the tidy-up lists the conversations not archived, oldest first, and archiv
   const calls: { server: string; tool: string; args: Record<string, unknown> }[] = []
   on('mcp.call', (_, e) => {
     calls.push(e)
-    // The app archives it once the person approves.
-    files['local_old.json'] = desktopRecord('old', 'Ancienne', true, { lastActivityAt: 1_000_000 })
 
-    return { value: { content: [{ type: 'text', text: 'Archived.' }], isError: false } }
+    // The app answers before it writes its records: they still say not archived.
+    return { value: { content: [{ type: 'text', text: 'Archived session local_old ("Ancienne").' }], isError: false } }
   })
   const toasts: string[] = []
   on('ui.toast', (_, e) => {

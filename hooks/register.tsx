@@ -20,7 +20,7 @@ const TIDY_PANE = 'docket-tidy'
 const SESSIONS_SERVER = 'ccd_session_mgmt'
 // The mod's version, shown in the board's title. A mod can read neither its manifest nor
 // its own version: keep it the same as .claude-plugin/plugin.json on each release.
-const VERSION = '0.12.24'
+const VERSION = '0.12.25'
 const KEY_PREFIX = 'session:'
 const HOST_KEY_PREFIX = 'host:'
 const REFRESH_MS = 30_000
@@ -2322,18 +2322,26 @@ async function archiveConversation($: EngineInterface, row: Row): Promise<void> 
   const result = await $.mcp
     .call(SESSIONS_SERVER, 'archive_session', { session_id: row.hostId, reason: t.archiveReason })
     .catch((error: unknown) => ({ isError: true, content: [{ type: 'text', text: String(error) }] }))
-  await refreshAll($)
+  const said = (result.content as readonly { type: string; text?: string }[])
+    .flatMap(block => (block.type === 'text' && block.text !== undefined ? [block.text] : []))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .slice(0, 160)
+  // The app answers before it writes its records: its word counts, then the records.
+  const saysArchived = result.isError !== true && /^archived session\b/i.test(said.trim())
+  if (saysArchived) {
+    await update($, desktop, list =>
+      list.map(session => (session.hostId === row.hostId ? { ...session, isArchived: true } : session)),
+    )
+  } else {
+    await refreshAll($)
+  }
   const isGone = !(await read($, desktop)).some(session => session.hostId === row.hostId && !session.isArchived)
   if (isGone) {
     await $.ui.toast(t.archived(row.title))
 
     return
   }
-  const said = (result.content as readonly { type: string; text?: string }[])
-    .flatMap(block => (block.type === 'text' && block.text !== undefined ? [block.text] : []))
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .slice(0, 160)
   await $.ui.toast(t.archiveRefused(row.title, said))
 }
 
