@@ -14,9 +14,13 @@ import type {
 } from '../types'
 
 const PANE = 'docket'
+// The tidy-up: every conversation of this computer not archived yet, with a button to archive it.
+const TIDY_PANE = 'docket-tidy'
+// The desktop app's own session tools, which a mod reaches through the session's MCP.
+const SESSIONS_SERVER = 'ccd_session_mgmt'
 // The mod's version, shown in the board's title. A mod can read neither its manifest nor
 // its own version: keep it the same as .claude-plugin/plugin.json on each release.
-const VERSION = '0.12.23'
+const VERSION = '0.12.24'
 const KEY_PREFIX = 'session:'
 const HOST_KEY_PREFIX = 'host:'
 const REFRESH_MS = 30_000
@@ -48,6 +52,16 @@ const TEXTS = {
     commandDescription: (statusIds: string, flagIds: string) =>
       `Status: ${statusIds}; ${flagIds} [yes|no]; note <text>; snooze all [1h|1d]; wake all; alone, opens the board`,
     boardOpened: 'Status board opened.',
+    tidyTitle: '🗄 Docket tidy-up',
+    tidyOpened: 'Tidy-up opened.',
+    tidyIntro: (count: number) =>
+      `${count} ${count === 1 ? 'conversation' : 'conversations'} not archived, oldest first.`,
+    tidyEmpty: 'Every conversation is archived.',
+    archive: '🗄 Archive',
+    archiveReason: 'Archived from the Docket tidy-up',
+    archived: (title: string) => `🗄 Archived: ${title}`,
+    archiveRefused: (title: string, why: string) => `Not archived: ${title}. ${why}`.trim(),
+    noStatusLabel: 'no status',
     restartForVersion: (version: string) => `🔄 Docket ${version} is ready: restart the app to use it.`,
     dashboard: '📊 Dashboard',
     dashboardOn: 'This conversation is now a dashboard: it leaves the board, and its board opens by itself here.',
@@ -145,6 +159,18 @@ const TEXTS = {
     commandDescription: (statusIds: string, flagIds: string) =>
       `Statut : ${statusIds}; ${flagIds} [oui|non]; note <texte>; snooze all [1h|1d]; wake all; seul, ouvre le tableau`,
     boardOpened: 'Tableau des statuts ouvert.',
+    tidyTitle: '🗄 Docket ménage',
+    tidyOpened: 'Ménage ouvert.',
+    tidyIntro: (count: number) =>
+      count === 1
+        ? '1 conversation non archivée, de la plus ancienne à la plus récente.'
+        : `${count} conversations non archivées, de la plus ancienne à la plus récente.`,
+    tidyEmpty: 'Toutes les conversations sont archivées.',
+    archive: '🗄 Archiver',
+    archiveReason: 'Archivée depuis le ménage de Docket',
+    archived: (title: string) => `🗄 Archivée : ${title}`,
+    archiveRefused: (title: string, why: string) => `Pas archivée : ${title}. ${why}`.trim(),
+    noStatusLabel: 'sans statut',
     restartForVersion: (version: string) => `🔄 Docket ${version} est prêt : relance l’app pour l’utiliser.`,
     dashboard: '📊 Tableau de bord',
     dashboardOn: 'Cette conversation est maintenant un tableau de bord : elle quitte le board, et son board s’ouvre tout seul ici.',
@@ -301,7 +327,18 @@ const NO_STATUS = 'aucun'
 // Kept out of status and flag ids: 0.4 stored it as a status filter.
 const YOUR_TURN = 'a-toi'
 // Ids the statuses and flags cannot take: the filter's own values, and the note command.
-const RESERVED_IDS: readonly string[] = [ALL_STATUSES, NO_STATUS, YOUR_TURN, 'note', 'dashboard', 'snooze', 'wake']
+const RESERVED_IDS: readonly string[] = [
+  ALL_STATUSES,
+  NO_STATUS,
+  YOUR_TURN,
+  'note',
+  'dashboard',
+  'snooze',
+  'wake',
+  'tidy',
+  'menage',
+  'ménage',
+]
 // The status picker's own values: its summary line, and a group to check or uncheck.
 const STATUS_SUMMARY = 'resume'
 const STATUS_TOGGLE = 'basculer:'
@@ -511,6 +548,12 @@ export const register: Register = (on, options) => {
     }
 
     const [word = '', value, ...rest] = args.split(/\s+/)
+    if (/^(?:tidy|m[eé]nage)$/i.test(word) && value === undefined) {
+      await refreshAll($)
+      await $.ui.open({ id: TIDY_PANE, title: t.tidyTitle })
+
+      return { text: t.tidyOpened }
+    }
     // Every conversation on the board at once: to clear it for a while, then bring
     // everything back.
     if (/^(?:snooze|wake)$/i.test(word) && value?.toLowerCase() === 'all' && rest.length <= 1) {
@@ -689,6 +732,61 @@ export const register: Register = (on, options) => {
             }}
           />
         </Box>
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'Pane', requestId: TIDY_PANE }, async ($, e) => {
+    const { Box, Button, Markdown, Text } = $.ui.resolve(e)
+    const hereId = await $.session.id()
+    const now = await $.clock.now()
+    // This computer's conversations only: another computer's are archived over there.
+    const rows = buildRows(await read($, desktop), await read($, all))
+      .filter(row => row.isDesktop && row.hostId !== undefined)
+      .sort((a, b) => a.lastActivityAt - b.lastActivityAt)
+    const label = (row: Row) => {
+      const status = statuses().find(one => one.id === row.entry?.status)
+      const marks = [
+        ...(isRunning(row, now) ? ['✻'] : []),
+        ...(row.entry?.isDashboard === true ? ['📊'] : []),
+        ...(row.attention === 'blocked' ? ['🫵'] : []),
+      ]
+
+      return [
+        ...marks,
+        status === undefined ? t.noStatusLabel : status.label,
+        row.folder,
+        row.lastActivityAt > 0 ? formatAge(now - row.lastActivityAt) : t.never,
+      ].join(' · ')
+    }
+
+    return (
+      <Box flexDirection="column" gap={1}>
+        <Text dimColor>{rows.length === 0 ? t.tidyEmpty : t.tidyIntro(rows.length)}</Text>
+        {rows.map(row => (
+          <Box key={`tidy-${row.key}`} flexDirection="row" justifyContent="space-between" alignItems="center" gap={2}>
+            <Box flexDirection="column" flexShrink={1}>
+              {row.key === hereId ? (
+                <Text weight="semibold" wrap="truncate-end">
+                  {row.title}
+                </Text>
+              ) : (
+                <Markdown
+                  key={`tidy-open-${row.key}`}
+                  text={`**[${escapeMarkdown(row.title)}](${conversationHref(row.hostId)})**`}
+                  pressableLinks={[conversationHref(row.hostId)]}
+                  onLinkPress={() => openConversation($, row.hostId)}
+                />
+              )}
+              <Text dimColor size="footnote" wrap="truncate-end">
+                {row.key === hereId ? `${t.here} · ${label(row)}` : label(row)}
+              </Text>
+            </Box>
+            {row.key !== hereId && (
+              <Button key={`archive-${row.key}`} label={t.archive} onPress={() => archiveConversation($, row)} />
+            )}
+          </Box>
+        ))}
       </Box>
     )
   })
@@ -2214,6 +2312,31 @@ function describeGit(
 }
 
 // The desktop panes only follow https links, so the app's own link is opened by the system.
+// Asks the desktop app to archive a conversation; the app asks the person first, and
+// refuses one that is working, pinned or on screen. The records then tell what it did.
+async function archiveConversation($: EngineInterface, row: Row): Promise<void> {
+  const t = config.texts
+  if (row.hostId === undefined) {
+    return
+  }
+  const result = await $.mcp
+    .call(SESSIONS_SERVER, 'archive_session', { session_id: row.hostId, reason: t.archiveReason })
+    .catch((error: unknown) => ({ isError: true, content: [{ type: 'text', text: String(error) }] }))
+  await refreshAll($)
+  const isGone = !(await read($, desktop)).some(session => session.hostId === row.hostId && !session.isArchived)
+  if (isGone) {
+    await $.ui.toast(t.archived(row.title))
+
+    return
+  }
+  const said = (result.content as readonly { type: string; text?: string }[])
+    .flatMap(block => (block.type === 'text' && block.text !== undefined ? [block.text] : []))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .slice(0, 160)
+  await $.ui.toast(t.archiveRefused(row.title, said))
+}
+
 async function openConversation($: EngineInterface, hostId: string | undefined): Promise<void> {
   if (hostId === undefined) {
     return

@@ -12,7 +12,7 @@ const PANE = {
   component: 'Pane',
   requestId: 'docket',
   props: {
-    title: '🏷️ Docket 0.12.23',
+    title: '🏷️ Docket 0.12.24',
     isFocused: false,
     bodyColumns: 60,
     placement: 'dock',
@@ -328,6 +328,74 @@ test('a row opens its conversation in the app', FR, async ($, on) => {
 
   expect(runs).toEqual([['/usr/bin/open', 'claude://claude.ai/epitaxy/local_other']])
   await ui.unmount()
+})
+
+test('the tidy-up lists the conversations not archived, oldest first, and archives one', FR, async ($, on) => {
+  const files: Record<string, string> = {
+    'local_here.json': desktopRecord('here', 'Ici même', false, { lastActivityAt: 3_500_000 }),
+    'local_new.json': desktopRecord('new', 'Récente', false, { lastActivityAt: 3_400_000 }),
+    'local_old.json': desktopRecord('old', 'Ancienne', false, { lastActivityAt: 1_000_000 }),
+    'local_gone.json': desktopRecord('gone', 'Déjà archivée', true),
+  }
+  mockEngine(on, {}, files)
+  const calls: { server: string; tool: string; args: Record<string, unknown> }[] = []
+  on('mcp.call', (_, e) => {
+    calls.push(e)
+    // The app archives it once the person approves.
+    files['local_old.json'] = desktopRecord('old', 'Ancienne', true, { lastActivityAt: 1_000_000 })
+
+    return { value: { content: [{ type: 'text', text: 'Archived.' }], isError: false } }
+  })
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+
+    return { value: undefined }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'docket', args: 'ménage' })
+  const ui = await $.ui.mount({ ...PANE, requestId: 'docket-tidy', surface: 'desktop' })
+  const tree = JSON.stringify(await ui.find({ type: 'Box' } as never))
+  // Not archived, oldest first; the one archived already is left out.
+  expect(await ui.find({ type: 'Text', text: /^3 conversations non archivées/ })).toBeTruthy()
+  expect(tree.indexOf('Ancienne')).toBeLessThan(tree.indexOf('Récente'))
+  expect(tree.indexOf('Récente')).toBeLessThan(tree.indexOf('Ici même'))
+  expect(tree).not.toContain('Déjà archivée')
+  // With its status, and no button to archive the conversation the person is in.
+  expect(await ui.find({ type: 'Text', text: /^sans statut · my-app/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', key: 'archive-here' })).toBeFalsy()
+
+  await ui.press({ key: 'archive-old' })
+  expect(calls).toEqual([
+    {
+      server: 'ccd_session_mgmt',
+      tool: 'archive_session',
+      args: { session_id: 'local_old', reason: 'Archivée depuis le ménage de Docket' },
+    },
+  ])
+  expect(toasts).toContain('🗄 Archivée : Ancienne')
+  expect(await ui.find({ type: 'Button', key: 'archive-old' })).toBeFalsy()
+})
+
+test('the tidy-up says why the app kept a conversation', FR, async ($, on) => {
+  mockEngine(on, {}, { 'local_busy.json': desktopRecord('busy', 'Occupée') })
+  on('mcp.call', () => ({
+    value: { content: [{ type: 'text', text: 'The session is still working.' }], isError: false },
+  }))
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+
+    return { value: undefined }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'docket', args: 'tidy' })
+  const ui = await $.ui.mount({ ...PANE, requestId: 'docket-tidy', surface: 'desktop' })
+  await ui.press({ key: 'archive-busy' })
+  expect(toasts).toContain('Pas archivée : Occupée. The session is still working.')
+  expect(await ui.find({ type: 'Button', key: 'archive-busy' })).toBeTruthy()
 })
 
 test('the board lists the desktop conversations by their sidebar title', FR, async ($, on) => {
