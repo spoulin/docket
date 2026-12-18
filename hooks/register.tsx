@@ -773,7 +773,12 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column" gap={1}>
         <Text dimColor>{rows.length === 0 ? t.tidyEmpty : t.tidyIntro(rows.length)}</Text>
         {rows.map(row => (
-          <Box key={`tidy-${row.key}`} flexDirection="row" justifyContent="space-between" alignItems="center" gap={2}>
+          // The button comes first, beside its title: at the far right of a
+          // full-screen pane it was hard to tell which conversation it archived.
+          <Box key={`tidy-${row.key}`} flexDirection="row" justifyContent="flex-start" alignItems="center" gap={2}>
+            {row.key !== hereId && (
+              <Button key={`archive-${row.key}`} label={t.archive} onPress={() => archiveConversation($, row)} />
+            )}
             <Box flexDirection="column" flexShrink={1}>
               {row.key === hereId ? (
                 <Text weight="semibold" wrap="truncate-end">
@@ -791,9 +796,6 @@ export const register: Register = (on, options) => {
                 {row.key === hereId ? `${t.here} · ${label(row)}` : label(row)}
               </Text>
             </Box>
-            {row.key !== hereId && (
-              <Button key={`archive-${row.key}`} label={t.archive} onPress={() => archiveConversation($, row)} />
-            )}
           </Box>
         ))}
       </Box>
